@@ -1,0 +1,5 @@
+#include <unistd.h>
+#include <stdlib.h>
+#include <string.h>
+#include <falcon/internal.h>
+int falcon_handle_connection(Falcon*a,int fd){ char buf[65536]; ssize_t n=read(fd,buf,sizeof(buf)-1); if(n<=0)return -1; buf[n]=0; Request req; Response res; response_init(&res); if(http_parse_request(buf,(size_t)n,&req)){ res_status(&res,HTTP_BAD_REQUEST); res_send(&res,"Bad Request"); } else { middleware_run(a->middleware,&req,&res); if(!res.sent){ FalconHandler h=router_match(a->router,&req); if(h) h(&req,&res); else if(router_path_exists(a->router,req.path)){ res_status(&res,HTTP_METHOD_NOT_ALLOWED); res_send(&res,"Method Not Allowed"); } else { res_status(&res,HTTP_NOT_FOUND); res_send(&res,"Not Found"); } } request_free(&req); } if(!res.sent && res.body_length==0) res_send(&res,""); size_t out_len; char*out=response_serialize(&res,&out_len,0); size_t off=0; while(off<out_len){ ssize_t w=write(fd,out+off,out_len-off); if(w<=0)break; off+=(size_t)w; } free(out); response_free(&res); return 0; }
